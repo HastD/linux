@@ -1097,8 +1097,16 @@ int devinet_ioctl(struct net *net, unsigned int cmd, struct ifreq *ifr)
 		break;
 
 	case SIOCSIFFLAGS:
+		/*
+		 * An operation is exempt from userns_restricted if it only sets IFF_UP and/or
+		 * IFF_RUNNING on the loopback device.
+		 */
+		unsigned int opt = (!strncmp(ifr->ifr_name, "lo", IFNAMSIZ) &&
+			(ifr->ifr_flags & (IFF_UP | IFF_RUNNING)) == ifr->ifr_flags)
+			? CAP_OPT_USERNS_EXEMPT_OPERATION : CAP_OPT_NONE;
+
 		ret = -EPERM;
-		if (!ns_capable(net->user_ns, CAP_NET_ADMIN))
+		if (!ns_capable_with_opt(net->user_ns, CAP_NET_ADMIN, opt))
 			goto out;
 		break;
 	case SIOCSIFADDR:	/* Set interface address (and family) */

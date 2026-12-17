@@ -248,9 +248,9 @@ static bool userns_may_mount(const struct user_namespace *ns, const struct file_
 	if (!userns_restricted(ns))
 		return true;
 
-	// The first 4 are used by bwrap and systemd, the last one by podman
+	// The first 4 are used by bwrap and systemd, the last two by podman
 	static const char * const allowed_fs_for_userns[] = {
-		"tmpfs", "proc", "devpts", "mqueue", "overlay",
+		"tmpfs", "proc", "devpts", "mqueue", "sysfs", "overlay",
 	};
 
 	return match_string(allowed_fs_for_userns, ARRAY_SIZE(allowed_fs_for_userns), fs_type->name) >= 0;
@@ -286,7 +286,7 @@ static struct fs_context *alloc_fs_context(struct file_system_type *fs_type,
 	 */
 	bool is_kernel_mount = (sb_flags & SB_KERNMOUNT) || purpose == FS_CONTEXT_FOR_SUBMOUNT;
 	if (!is_kernel_mount && !userns_may_mount(current_user_ns(), fs_type)) {
-		pr_warn_once("userns_restricted: not mounting fs '%s' for restricted userns\n",
+		pr_warn_ratelimited("userns_restricted: not mounting fs '%s' for restricted userns\n",
 			fs_type->name);
 		return ERR_PTR(-EPERM);
 	}

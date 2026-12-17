@@ -2757,7 +2757,7 @@ static bool rtnl_userns_exempt(const struct sk_buff *skb, const struct user_name
 			address_header->ifa_index == LOOPBACK_IFINDEX;
 	}
 
-	/* 
+	/*
 	 * An operation is exempt if it's a new link or set link request carrying only the header,
 	 * such that it is limited to making changes to interface flags, and it exclusively
 	 * changes IFF_UP on the loopback interface.
@@ -2768,7 +2768,7 @@ static bool rtnl_userns_exempt(const struct sk_buff *skb, const struct user_name
 
 		return link_header_only &&
 			link_header->ifi_family == AF_UNSPEC &&
-			link_header->ifi_change == IFF_UP &&
+			(link_header->ifi_change & (IFF_UP | IFF_RUNNING)) == link_header->ifi_change &&
 			link_header->ifi_index == LOOPBACK_IFINDEX;
 	}
 
@@ -2784,27 +2784,15 @@ static bool rtnl_ns_capable(const struct sk_buff *skb, struct user_namespace *ns
 	 * passing CAP_OPT_USERNS_EXEMPT_OPERATION so the exemption is applied.
 	 */
 	if (rtnl_userns_exempt(skb, ns)) {
-		const struct netlink_skb_parms *netlink_parms = &NETLINK_CB(skb);
-		bool request_specifies_destination = netlink_parms->flags & NETLINK_SKB_DST;
-		const struct cred *sender_cred = current_cred();
-
 		/* Uses the same logic as stock: if the request specifies the destination,
 		 * check only the cred of the sender. Otherwise, check the creds of both the
 		 * sender and the opener.
 		 * https://github.com/torvalds/linux/blob/master/net/netlink/af_netlink.c#L848
 		 */
-		if (!request_specifies_destination) {
-			const struct file *opener_file = netlink_parms->sk->sk_socket->file;
-
-			if (security_capable(opener_file->f_cred, ns, cap, CAP_OPT_USERNS_EXEMPT_OPERATION) != 0)
-				return false;
-		}
-
-		if (security_capable(sender_cred, ns, cap, CAP_OPT_USERNS_EXEMPT_OPERATION) != 0)
-			return false;
-
-		current->flags |= PF_SUPERPRIV;
-		return true;
+		const struct netlink_skb_parms *nsp = &NETLINK_CB(skb);
+		return ((nsp->flags & NETLINK_SKB_DST) ||
+			file_ns_capable_userns_exempt(nsp->sk->sk_socket->file, ns, cap)) &&
+			ns_capable_with_opt(ns, cap, CAP_OPT_USERNS_EXEMPT_OPERATION);
 	}
 
 	// Use the stock kernel handler for everything other than exempt requests
