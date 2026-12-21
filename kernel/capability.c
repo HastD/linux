@@ -401,6 +401,24 @@ bool ns_capable_setid(struct user_namespace *ns, int cap)
 EXPORT_SYMBOL(ns_capable_setid);
 
 /**
+ * ns_capable_with_opt - Determine if the current task has a superior capability
+ * in effect. Allows options to be specified.
+ * @ns:  The usernamespace we want the capability in
+ * @cap: The capability to be tested for
+ * @opt: Options for the capability check
+ *
+ * Return true if the current task has the given superior capability currently
+ * available for use, false if not.
+ *
+ * This sets PF_SUPERPRIV on the task if the capability is available on the
+ * assumption that it's about to be used.
+ */
+bool ns_capable_with_opt(struct user_namespace *ns, int cap, unsigned int opt)
+{
+	return ns_capable_common(ns, cap, opt);
+}
+
+/**
  * capable - Determine if the current task has a superior capability in effect
  * @cap: The capability to be tested for
  *
@@ -460,6 +478,32 @@ bool file_ns_capable(const struct file *file, struct user_namespace *ns,
 	return false;
 }
 EXPORT_SYMBOL(file_ns_capable);
+
+/**
+ * file_ns_capable_userns_exempt - Determine if the file's opener had a capability in
+ * effect, exempting the task from userns_restricted.
+ * @file:  The file we want to check
+ * @ns:  The usernamespace we want the capability in
+ * @cap: The capability to be tested for
+ *
+ * Return true if task that opened the file had a capability in effect
+ * when the file was opened.
+ *
+ * This does not set PF_SUPERPRIV because the caller may not
+ * actually be privileged.
+ */
+bool file_ns_capable_userns_exempt(const struct file *file, struct user_namespace *ns,
+		     int cap)
+{
+
+	if (WARN_ON_ONCE(!cap_valid(cap)))
+		return false;
+
+	if (security_capable(file->f_cred, ns, cap, CAP_OPT_USERNS_EXEMPT_OPERATION) == 0)
+		return true;
+
+	return false;
+}
 
 /**
  * privileged_wrt_inode_uidgid - Do capabilities in the namespace work over the inode?
